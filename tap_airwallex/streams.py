@@ -48,6 +48,16 @@ class AccountsStream(AirwallexStream):
         for account_id in account_ids:
             yield {"id": account_id}
 
+    def get_estimated_record_count(self) -> Optional[int]:
+        """Return the number of account records configured for this tap."""
+        try:
+            return sum(1 for _ in self.get_records(None))
+        except Exception as error:
+            self.logger.warning(
+                "Could not estimate record count for %s: %s", self.name, error
+            )
+            return None
+
     def get_child_context(self, record: dict, context: Optional[dict]) -> dict:
         """Return a dictionary of values to be used in child context."""
         return {
@@ -1057,3 +1067,17 @@ class VendorsStream(SpendStream):
         th.Property("sync_status", th.StringType),
         th.Property("updated_at", th.DateTimeType),
     ).to_dict()
+
+    def get_url_params(
+        self, context: Optional[dict], next_page_token: Optional[Any]
+    ) -> Dict[str, Any]:
+        """Return a dictionary of values to be used in URL parameterization."""
+        # this endpoint needs to pass from_created_at to bypass 30 day limit
+        # inherits from SpendStream
+        params: dict = super().get_url_params(context, next_page_token)
+        # additionally we can pass from_updated_at to act as a normal replication key
+        # these are independent filters, so we can use both
+        start_date = self.get_starting_time(context, is_inclusive=True)
+        if start_date:
+            params[self.replication_key_filter_field] = start_date.isoformat()
+        return params
