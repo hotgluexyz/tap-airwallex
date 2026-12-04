@@ -2,7 +2,15 @@
 
 from hotglue_singer_sdk import typing as th
 
-from tap_airwallex.client import AirwallexStream, SpendStream, DateRangeStream
+from tap_airwallex.client import (
+    ISSUING_CARDS_CREATED_AT_MAX_DAYS,
+    AirwallexStream,
+    SpendStream,
+    DateRangeStream,
+    add_created_at_range_params,
+    max_day_created_at_windows,
+    sync_stream_in_created_at_windows,
+)
 from typing import Any, Optional, Iterable, Dict
 import requests
 from datetime import datetime, timezone
@@ -450,6 +458,221 @@ class IssuingTransactionsStream(DateRangeStream):
         th.Property("legal_entity_id", th.StringType),
         th.Property("account_id", th.StringType),
     ).to_dict()
+
+
+class IssuingCardsStream(AirwallexStream):
+    """Define issuing cards stream."""
+
+    name = "issuing_cards"
+    path = "/issuing/cards"
+    primary_keys = ["card_id"]
+    parent_stream_type = AccountDetailsStream
+    permission_type = "account"
+
+    schema = th.PropertiesList(
+        th.Property("additional_cardholder_ids", th.ArrayType(th.StringType)),
+        th.Property("brand", th.StringType),
+        th.Property("card_id", th.StringType),
+        th.Property("card_number", th.StringType),
+        th.Property("card_status", th.StringType),
+        th.Property("cardholder_id", th.StringType),
+        th.Property("created_at", th.DateTimeType),
+        th.Property("nick_name", th.StringType),
+        th.Property("updated_at", th.DateTimeType),
+        th.Property("legal_entity_id", th.StringType),
+        th.Property("account_id", th.StringType),
+    ).to_dict()
+
+    def get_url_params(
+        self, context: Optional[dict], next_page_token: Optional[Any]
+    ) -> Dict[str, Any]:
+        params = super().get_url_params(context, next_page_token)
+        params["from_created_at"] = self.get_starting_time(context).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        params["to_created_at"] = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        return params
+
+    def get_child_context(self, record: dict, context: Optional[dict]) -> dict:
+        """Path needs card_id; keep parent context for account-scoped auth."""
+        return {**(context or {}), "card_id": record["card_id"]}
+
+
+class IssuingCardsDetailsStream(AirwallexStream):
+    """Define issuing card details stream."""
+
+    name = "issuing_cards_details"
+    path = "/issuing/cards/{card_id}"
+    primary_keys = ["card_id"]
+    records_jsonpath = "$"
+    parent_stream_type = IssuingCardsStream
+    permission_type = "account"
+
+    schema = th.PropertiesList(
+        th.Property("activate_on_issue", th.BooleanType),
+        th.Property("additional_cardholder_ids", th.ArrayType(th.StringType)),
+        th.Property(
+            "alert_settings",
+            th.ObjectType(
+                th.Property(
+                    "low_remaining_transaction_limit",
+                    th.ObjectType(
+                        th.Property("enabled", th.BooleanType),
+                        th.Property("percent", th.IntegerType),
+                    ),
+                ),
+            ),
+        ),
+        th.Property(
+            "all_card_versions",
+            th.ArrayType(
+                th.ObjectType(
+                    th.Property("card_number", th.StringType),
+                    th.Property("card_status", th.StringType),
+                    th.Property("card_version", th.IntegerType),
+                    th.Property("created_at", th.DateTimeType),
+                )
+            ),
+        ),
+        th.Property(
+            "authorization_controls",
+            th.ObjectType(
+                th.Property("active_from", th.DateTimeType),
+                th.Property("active_to", th.DateTimeType),
+                th.Property("allowed_currencies", th.ArrayType(th.StringType)),
+                th.Property(
+                    "allowed_merchant_brands",
+                    th.ObjectType(
+                        th.Property("categories", th.ArrayType(th.StringType)),
+                        th.Property("ids", th.ArrayType(th.StringType)),
+                        th.Property("subcategories", th.ArrayType(th.StringType)),
+                    ),
+                ),
+                th.Property(
+                    "allowed_merchant_categories",
+                    th.ArrayType(th.StringType),
+                ),
+                th.Property(
+                    "allowed_merchant_countries",
+                    th.ArrayType(th.StringType),
+                ),
+                th.Property("allowed_transaction_count", th.StringType),
+                th.Property(
+                    "blocked_transaction_usages",
+                    th.ArrayType(
+                        th.ObjectType(
+                            th.Property("transaction_scope", th.StringType),
+                            th.Property("usage_scope", th.StringType),
+                        )
+                    ),
+                ),
+                th.Property(
+                    "transaction_limits",
+                    th.ObjectType(
+                        th.Property(
+                            "cash_withdrawal_limits",
+                            th.ArrayType(
+                                th.ObjectType(
+                                    th.Property("amount", th.NumberType),
+                                    th.Property("interval", th.StringType),
+                                )
+                            ),
+                        ),
+                        th.Property("currency", th.StringType),
+                        th.Property(
+                            "limits",
+                            th.ArrayType(
+                                th.ObjectType(
+                                    th.Property("amount", th.NumberType),
+                                    th.Property("interval", th.StringType),
+                                )
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        th.Property("auto_close_date", th.DateType),
+        th.Property("brand", th.StringType),
+        th.Property("card_id", th.StringType),
+        th.Property("card_number", th.StringType),
+        th.Property("card_status", th.StringType),
+        th.Property("card_version", th.IntegerType),
+        th.Property("cardholder_id", th.StringType),
+        th.Property("client_data", th.StringType),
+        th.Property("created_at", th.DateTimeType),
+        th.Property("created_by", th.StringType),
+        th.Property(
+            "delivery_details",
+            th.ObjectType(
+                th.Property("delivery_mode", th.StringType),
+                th.Property("delivery_vendor", th.StringType),
+                th.Property("mobile_number", th.StringType),
+                th.Property("preferred_delivery_mode", th.StringType),
+                th.Property("status", th.StringType),
+                th.Property("status_description", th.StringType),
+                th.Property("tracked", th.BooleanType),
+                th.Property("tracking_link", th.StringType),
+                th.Property("tracking_number", th.StringType),
+                th.Property("updated_at", th.DateTimeType),
+            ),
+        ),
+        th.Property("form_factor", th.StringType),
+        th.Property("funding_source_id", th.StringType),
+        th.Property("is_personalized", th.BooleanType),
+        th.Property("issue_to", th.StringType),
+        th.Property(
+            "metadata",
+            th.CustomType({"type": ["object", "string"]}),
+        ),
+        th.Property("name_on_card", th.StringType),
+        th.Property("nick_name", th.StringType),
+        th.Property("note", th.StringType),
+        th.Property(
+            "postal_address",
+            th.ObjectType(
+                th.Property("city", th.StringType),
+                th.Property("country", th.StringType),
+                th.Property("line1", th.StringType),
+                th.Property("line2", th.StringType),
+                th.Property("postcode", th.StringType),
+                th.Property("state", th.StringType),
+            ),
+        ),
+        th.Property(
+            "primary_contact_details",
+            th.ObjectType(
+                th.Property("email", th.StringType),
+                th.Property("full_name", th.StringType),
+                th.Property("mobile_number", th.StringType),
+            ),
+        ),
+        th.Property(
+            "program",
+            th.ObjectType(
+                th.Property("card_profile_id", th.StringType),
+                th.Property("interchange_percent", th.StringType),
+                th.Property("purpose", th.StringType),
+                th.Property("sub_type", th.StringType),
+                th.Property("type", th.StringType),
+            ),
+        ),
+        th.Property("purpose", th.StringType),
+        th.Property("request_id", th.StringType),
+        th.Property("updated_at", th.DateTimeType),
+        th.Property("legal_entity_id", th.StringType),
+        th.Property("account_id", th.StringType),
+    ).to_dict()
+
+    def get_url_params(
+        self, context: Optional[dict], next_page_token: Optional[Any]
+    ) -> Dict[str, Any]:
+        """Card retrieve is a single object and does not paginate."""
+        return {}
+
+    def get_next_page_token(
+        self, response: requests.Response, previous_token: Optional[Any]
+    ) -> Optional[Any]:
+        """Card retrieve is a single object and does not paginate."""
+        return None
 
 
 class DirectDebitsStream(AirwallexStream):
