@@ -3,13 +3,9 @@
 from hotglue_singer_sdk import typing as th
 
 from tap_airwallex.client import (
-    ISSUING_CARDS_CREATED_AT_MAX_DAYS,
     AirwallexStream,
     SpendStream,
-    DateRangeStream,
-    add_created_at_range_params,
-    max_day_created_at_windows,
-    sync_stream_in_created_at_windows,
+    DateRangeStream
 )
 from typing import Any, Optional, Iterable, Dict
 import requests
