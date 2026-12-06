@@ -456,14 +456,22 @@ class IssuingTransactionsStream(DateRangeStream):
     ).to_dict()
 
 
-class IssuingCardsStream(AirwallexStream):
-    """Define issuing cards stream."""
+class IssuingCardsStream(DateRangeStream):
+    """
+    Define issuing cards stream.
+    Has a constraint of 90 days, unless from and to created_at are provided
+    therefore, using date range stream to handle this, first sync will iterate monthly from start date to today
+    """
 
     name = "issuing_cards"
     path = "/issuing/cards"
     primary_keys = ["card_id"]
     parent_stream_type = AccountDetailsStream
     permission_type = "account"
+    # to avoid iterate monthly on every sync, using created_at as replication key and filter field
+    # for expense integration purposes, the subtype can't be updated so it should be safe to use created_at as rep key
+    replication_key_filter_field = "from_created_at"
+    replication_key = "created_at"
 
     schema = th.PropertiesList(
         th.Property("additional_cardholder_ids", th.ArrayType(th.StringType)),
@@ -478,14 +486,6 @@ class IssuingCardsStream(AirwallexStream):
         th.Property("legal_entity_id", th.StringType),
         th.Property("account_id", th.StringType),
     ).to_dict()
-
-    def get_url_params(
-        self, context: Optional[dict], next_page_token: Optional[Any]
-    ) -> Dict[str, Any]:
-        params = super().get_url_params(context, next_page_token)
-        params["from_created_at"] = self.get_starting_time(context).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-        params["to_created_at"] = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-        return params
 
     def get_child_context(self, record: dict, context: Optional[dict]) -> dict:
         """Path needs card_id; keep parent context for account-scoped auth."""
