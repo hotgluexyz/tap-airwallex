@@ -501,6 +501,7 @@ class IssuingCardsDetailsStream(AirwallexStream):
     records_jsonpath = "$"
     parent_stream_type = IssuingCardsStream
     permission_type = "account"
+    paginate = False
 
     schema = th.PropertiesList(
         th.Property("activate_on_issue", th.BooleanType),
