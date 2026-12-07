@@ -30,6 +30,7 @@ class AirwallexStream(RESTStream):
     replication_key_filter_field = None
     pagination_page_field = "page_num"
     page_size_field = "page_size"
+    paginate = True
 
     @property
     @cached
@@ -50,6 +51,8 @@ class AirwallexStream(RESTStream):
         self, response: requests.Response, previous_token: Optional[Any]
     ) -> Optional[Any]:
         """Return a token for identifying next page or None if no more pages."""
+        if not self.paginate:
+            return None
         previous_token = previous_token or 0
         res_json = response.json()
         if res_json.get("has_more"):
