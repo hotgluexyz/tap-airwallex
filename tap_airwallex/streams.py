@@ -664,12 +664,6 @@ class IssuingCardsDetailsStream(AirwallexStream):
         """Card retrieve is a single object and does not paginate."""
         return {}
 
-    def get_next_page_token(
-        self, response: requests.Response, previous_token: Optional[Any]
-    ) -> Optional[Any]:
-        """Card retrieve is a single object and does not paginate."""
-        return None
-
 
 class DirectDebitsStream(AirwallexStream):
     """Define direct debits stream."""
