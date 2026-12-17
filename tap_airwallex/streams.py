@@ -254,8 +254,6 @@ class ReimbursementReportsStream(SpendStream):
     name = "reimbursement_reports"
     path = "/spend/reimbursement_reports"
     primary_keys = ["id"]
-    replication_key_filter_field = "from_updated_at"
-    replication_key = "updated_at"
 
     schema = th.PropertiesList(
         th.Property(
@@ -365,10 +363,9 @@ class YieldBalancesStream(AirwallexStream):
         return None
 
 
-class YieldBalanceHistoryStream(AirwallexStream):
+class BalanceHistoryStream(AirwallexStream):
     """Yield wallet balance history per account."""
 
-    name = "yield_balance_history"
     path = "/balances/history"
     primary_keys = ["id"]
     parent_stream_type = AccountDetailsStream
@@ -391,12 +388,13 @@ class YieldBalanceHistoryStream(AirwallexStream):
         th.Property("account_id", th.StringType),
     ).to_dict()
 
+
     def get_url_params(
         self, context: Optional[dict], next_page_token: Optional[Any]
     ) -> Dict[str, Any]:
         """Return URL params; start at page=0 for full history window."""
         params: dict = {
-            "account_type": "yield",
+            "account_type": self.account_type,
             "page_size": 100,
             "page": next_page_token or 0,
         }
@@ -410,6 +408,18 @@ class YieldBalanceHistoryStream(AirwallexStream):
         next_page_token = res_json.get("page_after")
         if next_page_token:
             return next_page_token
+
+
+class YieldBalanceHistoryStream(BalanceHistoryStream):
+    """Yield wallet balance history per account."""
+    account_type = "yield"
+    name = "yield_balance_history"
+
+
+class CreditBalanceHistoryStream(BalanceHistoryStream):
+    """Yield wallet balance history per account."""
+    account_type = "credit"
+    name = "credit_balance_history"
 
 
 class IssuingTransactionsStream(DateRangeStream):
